@@ -179,7 +179,7 @@
 
     const HERO_DEFS = [
       { id: "bela", name: "Béla bácsi", role: "Mindent megfog a parkolóban", cost: 2500, bonus: "+35% piros leleplezés & +25% bírság" },
-      { id: "pali", name: "kis Pali", role: "Mindent tisztára rak", cost: 4000, bonus: "-25% sorban állás & gyors sávváltás" },
+      { id: "pali", name: "Kis Pali", role: "Mindent tisztára rak", cost: 4000, bonus: "-25% sorban állás & gyors sávváltás" },
       { id: "sanyi", name: "Nagy Sanyi", role: "Bírság-behajtó legenda", cost: 9000, bonus: "+40% Szabálysértés Iroda bevétel" },
       { id: "karesz", name: "Karesz, a Vám-Ninja", role: "Árnyékból szúrja ki a dupla aljat", cost: 22000, bonus: "+20% esély rejtett csomagra" },
       { id: "piroska", name: "Piroska, a Röntgen-Szemű", role: "Átlát a lemezen", cost: 55000, bonus: "+30% bírság értéke" },
