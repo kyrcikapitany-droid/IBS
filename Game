@@ -494,7 +494,7 @@
       ctx.font = "bold 18px sans-serif";
       ctx.fillText("X", 31, 47);
 
-      // Szabálysértés iroda (nagy téglalap)
+      // Szabálysértési iroda (nagy téglalap)
       ctx.fillStyle = "#1e293b";
       ctx.fillRect(78, 18, w * 0.42, 46);
       ctx.strokeStyle = "#38bdf8";
