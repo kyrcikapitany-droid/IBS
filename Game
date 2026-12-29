@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Idle Border Simulator - IBS</title>
+  <style>
+    :root {
+      --bg: #0f141b;
+      --panel: #171f2a;
+      --panel-2: #1f2a38;
+      --accent: #22c55e;
+      --accent-2: #38bdf8;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --text: #e6edf3;
+      --muted: #94a3b8;
+      --border: #2b3a4d;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 10px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      font-size: 12px;
+    }
+    .stat {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .stat span:first-child { color: var(--muted); font-size: 10px; }
+    .stat strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      padding: 6px 10px;
+      background: #121821;
+      border-bottom: 1px solid var(--border);
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { transform: scale(0.98); }
+    button.primary { background: #15803d; border-color: #22c55e; }
+    button.warn { background: #92400e; border-color: #f59e0b; }
+    button.danger { background: #991b1b; border-color: #ef4444; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 210px;
+      background: #0b1016;
+    }
+    canvas { width: 100%; height: 100%; display: block; touch-action: manipulation; }
+    #toast {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid var(--accent-2);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 5;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+    }
+    .tabs button {
+      border-radius: 0;
+      border: none;
+      border-right: 1px solid var(--border);
+      padding: 9px 4px;
+      font-size: 11px;
+    }
+    .tabs button.active { background: var(--panel-2); color: var(--accent-2); box-shadow: inset 0 -2px 0 var(--accent-2); }
+    #drawer {
+      height: 36dvh;
+      min-height: 180px;
+      background: var(--panel);
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+    }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .card h4 { margin: 0; font-size: 13px; display: flex; justify-content: space-between; }
+    .card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
+    .badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; background: #0f172a; border: 1px solid var(--border); color: var(--accent-2); }
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="stat"><span>Egyenleg</span><strong id="hud-money">0 Ft</strong></div>
+    <div class="stat"><span>Bírság / mp</span><strong id="hud-rate">0/s</strong></div>
+    <div class="stat"><span>Értékelés</span><strong id="hud-rating">★★★★★</strong></div>
+    <div class="stat"><span>Napszak / Kombó</span><strong id="hud-phase">Nappal · x1.0</strong></div>
+  </header>
+
+  <div class="top-actions">
+    <button id="btn-ad" class="warn">AD x2 Boost (kész)</button>
+    <button id="btn-lane" class="primary">+ Sáv vásárlás</button>
+    <button id="btn-cop">+ Rendőr (🔵)</button>
+    <button id="btn-customs">+ Vámos (🟢)</button>
+    <span id="hud-event" class="badge">Nyugodt határ</span>
+  </div>
+
+  <div id="canvas-wrap">
+    <canvas id="game"></canvas>
+    <div id="toast"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="active" data-tab="upgrades">Fejlesztések</button>
+    <button data-tab="heroes">Hősök</button>
+    <button data-tab="missions">Küldetések</button>
+    <button data-tab="reset">Reset & Info</button>
+    <button data-tab="vip">VIP / MTX</button>
+  </div>
+  <div id="drawer"></div>
+
+  <script>
+    const SAVE_KEY = "ibs_save_v1";
+    const SWEARS = [
+      "Mi a f*szért állunk?!",
+      "A kurva életbe, megyek át!",
+      "Lassabban már nem lehet?!",
+      "Elalszom a kormánynál!",
+      "Ez már rablás, nem határ!"
+    ];
+
+    const HERO_DEFS = [
+      { id: "bela", name: "Béla bácsi", role: "Mindent megfog a parkolóban", cost: 2500, bonus: "+35% piros leleplezés & +25% bírság" },
+      { id: "pali", name: "kis Pali", role: "Mindent tisztára rak", cost: 4000, bonus: "-25% sorban állás & gyors sávváltás" },
+      { id: "sanyi", name: "Nagy Sanyi", role: "Bírság-behajtó legenda", cost: 9000, bonus: "+40% Szabálysértés Iroda bevétel" },
+      { id: "karesz", name: "Karesz, a Vám-Ninja", role: "Árnyékból szúrja ki a dupla aljat", cost: 22000, bonus: "+20% esély rejtett csomagra" },
+      { id: "piroska", name: "Piroska, a Röntgen-Szemű", role: "Átlát a lemezen", cost: 55000, bonus: "+30% bírság értéke" },
+      { id: "domotor", name: "Dömötör, a Bódé-Filozófus", role: "Nyugtatja a sorban állókat", cost: 120000, bonus: "Rating csillagvédelem + QTE bónusz" },
+      { id: "zsuzsi", name: "Zsuzsi, a Pecsét-Királynő", role: "Fénysebességű ügyintézés", cost: 260000, bonus: "Rendőr sebesség +35%" },
+      { id: "kopi", name: "Kopi, a Kutyás Zsaru", role: "Kiszagolja a csempészt", cost: 600000, bonus: "Automatikus QTE-rásegítés" }
+    ];
+
+    const MISSION_DEFS = [
+      { id: "m1", title: "Első bírságok", target: 5000, reward: 2500, stat: "totalEarned" },
+      { id: "m2", title: "Sávbővítő", target: 4, reward: 12000, stat: "lanes" },
+      { id: "m3", title: "Hőscsapat", target: 3, reward: 30000, stat: "heroesCount" },
+      { id: "m4", title: "Razzia-mester", target: 25, reward: 75000, stat: "caught" }
+    ];
+
+    const VIP_DEFS = [
+      { id: "v1", name: "Kezdő Csomag (99% ÁR!)", desc: "Azonnali 15 000 Ft (szimulált MTX)", grant: () => { state.money += 15000; } },
+      { id: "v2", name: "Arany Pecsét Pass", desc: "+50% végleges szimulált bevétel-szorzó", grant: () => { state.vipMult *= 1.5; } },
+      { id: "v3", name: "Végtelen Kávé-adag", desc: "60 mp x5 sebesség-boost", grant: () => { state.coffeeTimer = 60; } },
+      { id: "v4", name: "Hiénák Álma Giga Bundle", desc: "+2 Rebirth pont & 100 000 Ft", grant: () => { state.rebirthPoints += 2; state.money += 100000; } }
+    ];
+
+    const defaultState = () => ({
+      money: 500,
+      totalEarned: 0,
+      caught: 0,
+      passed: 0,
+      lanes: 2,
+      cops: 1,
+      customs: 1,
+      customsChanceLvl: 1,
+      customsQtyLvl: 1,
+      customsSpeedLvl: 1,
+      copSpeedLvl: 1,
+      officeLvl: 1,
+      busUnlocked: false,
+      truckUnlocked: false,
+      busCops: 0,
+      busCustoms: 0,
+      truckCops: 0,
+      truckCustoms: 0,
+      rebirthCount: 0,
+      rebirthPoints: 0,
+      prestigeCount: 0,
+      rebirthUpgrades: { incomeMult: 0, laneFines: 0, startCrew: 0, redChance: 0 },
+      heroes: {},
+      missionsClaimed: {},
+      vipMult: 1,
+      adTimer: 0,
+      adCooldown: 0,
+      coffeeTimer: 0,
+      combo: 1,
+      comboTimer: 0,
+      dayClock: 0,
+      eventName: "Nyugodt határ",
+      eventTimer: 0,
+      eventMult: 1,
+      eventRedBonus: 0,
+      rating: 5,
+      activeTab: "upgrades"
+    });
+
+    let state = loadState();
+    let cars = [];
+    let qtes = [];
+    let spawnTimer = 0;
+    let officeIncomeAccum = 0;
+    let lastRateSample = 0;
+    let rateDisplay = 0;
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const drawer = document.getElementById("drawer");
+    const toastEl = document.getElementById("toast");
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return defaultState();
+        return { ...defaultState(), ...JSON.parse(raw) };
+      } catch {
+        return defaultState();
+      }
+    }
+    function saveState() {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    }
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => toastEl.classList.remove("show"), 1800);
+    }
+    function fmt(n) {
+      if (n >= 1e9) return (n / 1e9).toFixed(2) + "B Ft";
+      if (n >= 1e6) return (n / 1e6).toFixed(2) + "M Ft";
+      if (n >= 1e3) return (n / 1e3).toFixed(1) + "k Ft";
+      return Math.floor(n) + " Ft";
+    }
+
+    function getCopInspectTime() {
+      return Math.max(1, 5 - (state.copSpeedLvl - 1) * 0.35);
+    }
+    function getLaneCost() {
+      return Math.round(1800 * Math.pow(1.9, state.lanes - 2));
+    }
+    function getCopCost() {
+      return Math.round(900 * Math.pow(1.45, state.cops - 1));
+    }
+    function getCustomsCost() {
+      return Math.round(1100 * Math.pow(1.48, state.customs - 1));
+    }
+    function getTotalMult() {
+      let m = state.vipMult * (1 + state.rebirthUpgrades.incomeMult * 0.35) * (1 + state.prestigeCount * 0.6);
+      if (state.adTimer > 0) m *= 2;
+      if (state.coffeeTimer > 0) m *= 5;
+      m *= state.combo * state.eventMult;
+      if (state.heroes.sanyi) m *= 1.4;
+      if (state.heroes.piroska) m *= 1.3;
+      return m;
+    }
+
+    function resize() {
+      const r = canvas.parentElement.getBoundingClientRect();
+      canvas.width = Math.max(300, r.width * devicePixelRatio);
+      canvas.height = Math.max(200, r.height * devicePixelRatio);
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function spawnCar() {
+      const laneIdx = Math.floor(Math.random() * state.lanes);
+      const isExit = laneIdx % 2 === 1 && state.lanes >= 2;
+      const baseRed = 0.08 + state.rebirthUpgrades.redChance * 0.04 + state.eventRedBonus;
+      const trueRed = Math.random() < Math.min(0.65, baseRed);
+      const apparent = Math.random() < 0.25 ? "gray" : "white";
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const laneTop = 96 + laneIdx * 26;
+      cars.push({
+        lane: laneIdx,
+        isExit,
+        x: isExit ? w - 40 : 120,
+        y: laneTop,
+        dir: isExit ? -1 : 1,
+        trueRed,
+        apparent,
+        state: "lane",
+        timer: 0,
+        swear: null,
+        swearTimer: 0,
+        fine: (trueRed ? 650 : 0) * (1 + state.customsQtyLvl * 0.25)
+      });
+    }
+
+    function maybeSpawnQTE(car) {
+      if (qtes.length >= 3 || Math.random() > 0.28) return;
+      qtes.push({
+        x: car.x,
+        y: car.y - 16,
+        life: 3.2,
+        maxLife: 3.2,
+        text: SWEARS[Math.floor(Math.random() * SWEARS.length)],
+        reward: Math.round(450 * getTotalMult())
+      });
+    }
+
+    function addFine(amount) {
+      const finalAmt = amount * getTotalMult();
+      state.money += finalAmt;
+      state.totalEarned += finalAmt;
+      lastRateSample += finalAmt;
+    }
+
+    function update(dt) {
+      state.dayClock = (state.dayClock + dt * 0.04) % 3;
+      if (state.adTimer > 0) state.adTimer = Math.max(0, state.adTimer - dt);
+      if (state.adCooldown > 0) state.adCooldown = Math.max(0, state.adCooldown - dt);
+      if (state.coffeeTimer > 0) state.coffeeTimer = Math.max(0, state.coffeeTimer - dt);
+      if (state.comboTimer > 0) {
+        state.comboTimer -= dt;
+        if (state.comboTimer <= 0) state.combo = 1;
+      }
+
+      if (state.eventTimer > 0) {
+        state.eventTimer -= dt;
+        if (state.eventTimer <= 0) {
+          state.eventName = "Nyugodt határ";
+          state.eventMult = 1;
+          state.eventRedBonus = 0;
+        }
+      } else if (Math.random() < dt * 0.08) {
+        const events = [
+          { name: "Csúcsforgalom", mult: 1.35, red: 0.05, dur: 14 },
+          { name: "Razzia", mult: 1.6, red: 0.22, dur: 12 },
+          { name: "VIP konvoj", mult: 2.0, red: 0.0, dur: 10 },
+          { name: "Csempészhullám", mult: 1.8, red: 0.3, dur: 12 }
+        ];
+        const ev = events[Math.floor(Math.random() * events.length)];
+        state.eventName = ev.name;
+        state.eventMult = ev.mult;
+        state.eventRedBonus = ev.red;
+        state.eventTimer = ev.dur;
+        toast("Esemény: " + ev.name + "!");
+      }
+
+      spawnTimer -= dt;
+      const spawnInterval = Math.max(0.45, 1.8 - state.lanes * 0.14 - (state.heroes.pali ? 0.25 : 0));
+      if (spawnTimer <= 0 && cars.length < 18) {
+        spawnCar();
+        spawnTimer = spawnInterval;
+      }
+
+      const w = canvas.clientWidth;
+      const inspectTime = getCopInspectTime();
+      const customsHasCoverage = state.customs > 0;
+
+      for (let i = cars.length - 1; i >= 0; i--) {
+        const c = cars[i];
+        if (c.state === "lane") {
+          const boothX = c.isExit ? w * 0.45 : w * 0.35;
+          const dist = Math.abs(c.x - boothX);
+          if (dist < 14 && !c.isExit) {
+            c.timer += dt;
+            if (c.timer > inspectTime * 0.65 && Math.random() < dt * 0.7) {
+              c.swear = SWEARS[Math.floor(Math.random() * SWEARS.length)];
+              c.swearTimer = 1.6;
+              maybeSpawnQTE(c);
+            }
+            if (c.timer >= inspectTime) {
+              c.timer = 0;
+              const chance = Math.min(0.95, 0.2 + (state.customsChanceLvl - 1) * 0.08 + (state.heroes.karesz ? 0.2 : 0));
+              if (customsHasCoverage && (c.trueRed || Math.random() < chance * 0.35)) {
+                c.state = "secondary";
+                c.timer = 0;
+              } else {
+                c.state = "done";
+                state.passed++;
+                if (state.rebirthUpgrades.laneFines > 0) {
+                  addFine(60 * state.rebirthUpgrades.laneFines);
+                }
+              }
+            }
+          } else {
+            const speed = (55 + state.copSpeedLvl * 10) * (state.heroes.pali ? 1.25 : 1);
+            c.x += c.dir * speed * dt;
+            if (c.x < 10 || c.x > w - 10) cars.splice(i, 1);
+          }
+        } else if (c.state === "secondary") {
+          const tx = w * 0.74;
+          const ty = 56;
+          c.x += (tx - c.x) * Math.min(1, dt * 4);
+          c.y += (ty - c.y) * Math.min(1, dt * 4);
+          c.timer += dt;
+          const secTime = Math.max(0.6, 2.2 - state.customsSpeedLvl * 0.2);
+          if (c.timer >= secTime) {
+            if (c.trueRed || state.heroes.bela) {
+              state.caught++;
+              officeIncomeAccum += c.fine * state.officeLvl;
+            }
+            cars.splice(i, 1);
+          }
+        } else {
+          c.x += c.dir * 130 * dt;
+          if (c.x < -20 || c.x > w + 20) cars.splice(i, 1);
+        }
+        if (c.swearTimer > 0) c.swearTimer -= dt;
+      }
+
+      if (officeIncomeAccum > 0) {
+        addFine(officeIncomeAccum);
+        officeIncomeAccum = 0;
+      }
+
+      for (let i = qtes.length - 1; i >= 0; i--) {
+        qtes[i].life -= dt;
+        if (state.heroes.kopi && qtes[i].life < 1.2) {
+          addFine(qtes[i].reward * 0.5);
+          qtes.splice(i, 1);
+          continue;
+        }
+        if (qtes[i].life <= 0) {
+          state.rating = Math.max(1, state.rating - 0.15);
+          qtes.splice(i, 1);
+        }
+      }
+      state.rating = Math.min(5, state.rating + dt * 0.03 * (state.heroes.domotor ? 1.8 : 1));
+
+      for (let i = 0; i < state.lanes; i++) {
+        // sávok kirajzolása a draw()-ban
+      }
+    }
+
+    function draw() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const phaseNames = ["Nappal", "Alkonyat", "Éjszaka"];
+      const phaseIdx = Math.floor(state.dayClock);
+      const tints = ["rgba(15,23,42,0)", "rgba(180,83,9,0.14)", "rgba(15,23,42,0.42)"];
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#0e1722";
+      ctx.fillRect(0, 0, w, h);
+
+      // X Spawn kocka
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(14, 18, 46, 46);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.strokeRect(14, 18, 46, 46);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 18px sans-serif";
+      ctx.fillText("X", 31, 47);
+
+      // Szabálysértés iroda (nagy téglalap)
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(78, 18, w * 0.42, 46);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.strokeRect(78, 18, w * 0.42, 46);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "12px sans-serif";
+      ctx.fillText(`Szabálysértés Iroda (Lv.${state.officeLvl})`, 88, 45);
+
+      // Másodlagos parkoló
+      ctx.fillStyle = "#2b1d24";
+      ctx.fillRect(w * 0.56, 18, w * 0.4, 46);
+      ctx.strokeStyle = "#ef4444";
+      ctx.strokeRect(w * 0.56, 18, w * 0.4, 46);
+      ctx.fillStyle = "#fecaca";
+      ctx.fillText("Másodlagos Parkoló", w * 0.58, 45);
+
+      // Sávok
+      for (let i = 0; i < state.lanes; i++) {
+        const y = 84 + i * 26;
+        ctx.fillStyle = "#182230";
+        ctx.fillRect(14, y, w - 28, 20);
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(w * 0.33, y - 2, 24, 24); // Bódé
+        ctx.fillStyle = "#3b82f6";
+        ctx.beginPath(); ctx.arc(w * 0.33 + 7, y + 10, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#22c55e";
+        ctx.beginPath(); ctx.arc(w * 0.33 + 18, y + 10, 5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Terminál jelzők
+      let footerY = 84 + state.lanes * 26 + 10;
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px sans-serif";
+      ctx.fillText(
+        `Busz: ${state.busUnlocked ? "NYITVA" : "Prestige zárt"} · Kamion: ${state.truckUnlocked ? "NYITVA" : "Prestige zárt"}`,
+        16,
+        Math.min(h - 10, footerY)
+      );
+
+      // Autók
+      for (const c of cars) {
+        ctx.fillStyle = c.state === "secondary" ? "#ef4444" : (c.apparent === "gray" ? "#94a3b8" : "#f8fafc");
+        ctx.fillRect(c.x - 8, c.y - 6, 16, 12);
+        if (c.swearTimer > 0 && c.swear) {
+          ctx.fillStyle = "rgba(15,23,42,0.9)";
+          ctx.fillRect(c.x - 55, c.y - 26, 125, 16);
+          ctx.fillStyle = "#fde047";
+          ctx.font = "10px sans-serif";
+          ctx.fillText(c.swear, c.x - 50, c.y - 14);
+        }
+      }
+
+      // QTE gombok
+      for (const q of qtes) {
+        ctx.fillStyle = "#dc2626";
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.fillText("QTE", q.x - 10, q.y + 4);
+      }
+
+      ctx.fillStyle = tints[phaseIdx];
+      ctx.fillRect(0, 0, w, h);
+
+      document.getElementById("hud-money").textContent = fmt(state.money);
+      document.getElementById("hud-rate").textContent = fmt(rateDisplay) + "/s";
+      const stars = "★".repeat(Math.round(state.rating)) + "☆".repeat(5 - Math.round(state.rating));
+      document.getElementById("hud-rating").textContent = stars;
+      document.getElementById("hud-phase").textContent = `${phaseNames[phaseIdx]} · x${state.combo.toFixed(1)}`;
+      document.getElementById("hud-event").textContent = state.eventTimer > 0 ? `${state.eventName} (${Math.ceil(state.eventTimer)}s)` : state.eventName;
+
+      const adBtn = document.getElementById("btn-ad");
+      if (state.adTimer > 0) adBtn.textContent = `AD x2 AKTÍV (${Math.ceil(state.adTimer)}s)`;
+      else if (state.adCooldown > 0) adBtn.textContent = `AD cooldown (${Math.ceil(state.adCooldown)}s)`;
+      else adBtn.textContent = "AD x2 Boost (30s)";
+
+      document.getElementById("btn-lane").textContent = `+ Sáv (${fmt(getLaneCost())})`;
+      document.getElementById("btn-cop").textContent = `+ Rendőr (${fmt(getCopCost())})`;
+      document.getElementById("btn-customs").textContent = `+ Vámos (${fmt(getCustomsCost())})`;
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      for (let i = qtes.length - 1; i >= 0; i--) {
+        const q = qtes[i];
+        if (Math.hypot(x - q.x, y - q.y) < 24) {
+          addFine(q.reward);
+          state.combo = Math.min(2.0, state.combo + 0.1);
+          state.comboTimer = 5;
+          qtes.splice(i, 1);
+          toast(`QTE sikeres! +${fmt(q.reward)}`);
+          return;
+        }
+      }
+      // Kézi kattintásos gyorsítás az irodán
+      if (y < 70) {
+        addFine(120 * state.officeLvl);
+        toast("Kézi bírság-behajtás!");
+      }
+    });
+
+    document.getElementById("btn-ad").onclick = () => {
+      if (state.adTimer > 0 || state.adCooldown > 0) return;
+      state.adTimer = 30;
+      state.adCooldown = 60;
+      toast("AD x2 Boost aktív 30 mp-ig!");
+    };
+    document.getElementById("btn-lane").onclick = () => {
+      const c = getLaneCost();
+      if (state.money >= c && state.lanes < 6) { state.money -= c; state.lanes++; renderDrawer(); }
+    };
+    document.getElementById("btn-cop").onclick = () => {
+      const c = getCopCost();
+      if (state.money >= c) { state.money -= c; state.cops++; renderDrawer(); }
+    };
+    document.getElementById("btn-customs").onclick = () => {
+      const c = getCustomsCost();
+      if (state.money >= c) { state.money -= c; state.customs++; renderDrawer(); }
+    };
+
+    document.querySelectorAll(".tabs button").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.activeTab = btn.dataset.tab;
+        renderDrawer();
+      };
+    });
+
+    function card(title, badge, desc, btnText, onClick, disabled = false) {
+      const el = document.createElement("div");
+      el.className = "card";
+      el.innerHTML = `<h4><span>${title}</span><span class="badge">${badge}</span></h4><p>${desc}</p>`;
+      const b = document.createElement("button");
+      b.textContent = btnText;
+      b.disabled = disabled;
+      b.onclick = onClick;
+      el.appendChild(b);
+      return el;
+    }
+
+    function renderDrawer() {
+      drawer.innerHTML = "";
+      if (state.activeTab === "upgrades") {
+        const list = [
+          ["Vámos esély", state.customsChanceLvl, 600 * state.customsChanceLvl, "customsChanceLvl", "Növeli a gyanús csomagok esélyét."],
+          ["Vámos mennyiség", state.customsQtyLvl, 750 * state.customsQtyLvl, "customsQtyLvl", "Nagyobb bírság a parkolóban."],
+          ["Vámos sebesség", state.customsSpeedLvl, 800 * state.customsSpeedLvl, "customsSpeedLvl", "Gyorsabb másodlagos átvizsgálás."],
+          ["Rendőr sebesség", state.copSpeedLvl, 700 * state.copSpeedLvl, "copSpeedLvl", `Jelenlegi idő: ${getCopInspectTime().toFixed(2)}s (min 1s)`],
+          ["Szabálysértés Iroda", state.officeLvl, 1500 * state.officeLvl, "officeLvl", "Növeli a befolyó bírságok értékét."]
+        ];
+        list.forEach(([t, lvl, cost, key, desc]) => {
+          drawer.appendChild(card(t, `Lv.${lvl}`, desc, `Fejleszt (${fmt(cost)})`, () => {
+            if (state.money >= cost) { state.money -= cost; state[key]++; renderDrawer(); }
+          }, state.money < cost));
+        });
+      } else if (state.activeTab === "heroes") {
+        HERO_DEFS.forEach((h) => {
+          const owned = !!state.heroes[h.id];
+          drawer.appendChild(card(h.name, owned ? "AKTÍV" : "Hős", `${h.role} — ${h.bonus}`, owned ? "Feloldva" : `Felold (${fmt(h.cost)})`, () => {
+            if (!owned && state.money >= h.cost) { state.money -= h.cost; state.heroes[h.id] = true; renderDrawer(); }
+          }, owned || state.money < h.cost));
+        });
+      } else if (state.activeTab === "missions") {
+        const heroesCount = Object.keys(state.heroes).length;
+        MISSION_DEFS.forEach((m) => {
+          const val = m.stat === "heroesCount" ? heroesCount : state[m.stat];
+          const claimed = !!state.missionsClaimed[m.id];
+          drawer.appendChild(card(m.title, `${Math.min(val, m.target)}/${m.target}`, `Jutalom: ${fmt(m.reward)}`, claimed ? "Átvéve" : "Igénylés", () => {
+            state.missionsClaimed[m.id] = true;
+            state.money += m.reward;
+            renderDrawer();
+          }, claimed || val < m.target));
+        });
+      } else if (state.activeTab === "reset") {
+        const rpGain = Math.floor(Math.sqrt(state.totalEarned / 25000));
+        drawer.appendChild(card("Rebirth", `RP: ${state.rebirthPoints}`, `Visszaállít pénzt és személyzetet. +${rpGain} RP`, "Rebirth végrehajtása", () => {
+          state.rebirthPoints += rpGain;
+          state.rebirthCount++;
+          state.money = 500 + state.rebirthUpgrades.startCrew * 1500;
+          state.lanes = 2; state.cops = 1; state.customs = 1;
+          cars = [];
+          renderDrawer();
+        }));
+        drawer.appendChild(card("Prestige", `P${state.prestigeCount}`, "Mindent resetel a Rebirth-fejlesztések kivételével; nyitja a Busz/Kamion terminált.", "Prestige", () => {
+          state.prestigeCount++;
+          state.busUnlocked = true;
+          if (state.prestigeCount >= 2) state.truckUnlocked = true;
+          state.money = 500; state.totalEarned = 0; state.lanes = 2; state.cops = 1; state.customs = 1;
+          state.heroes = {};
+          cars = [];
+          renderDrawer();
+        }));
+        drawer.appendChild(card("Rebirth: Bírság szorzó", `Lv.${state.rebirthUpgrades.incomeMult}`, "+35% végleges szorzó (1 RP)", "Vásárlás (1 RP)", () => {
+          state.rebirthPoints--; state.rebirthUpgrades.incomeMult++; renderDrawer();
+        }, state.rebirthPoints < 1));
+        drawer.appendChild(card("Statisztika", "Összesítő", `Összbevétel: ${fmt(state.totalEarned)} | Lefülelve: ${state.caught} | Átengedve: ${state.passed}`, "Mentés most", saveState));
+      } else if (state.activeTab === "vip") {
+        VIP_DEFS.forEach((v) => {
+          drawer.appendChild(card(v.name, "MTX POÉN", v.desc, "Aktiválás (0 Ft)", () => {
+            v.grant();
+            toast(v.name + " aktiválva!");
+            renderDrawer();
+          }));
+        });
+      }
+    }
+    renderDrawer();
+
+    let last = performance.now();
+    let rateTimer = 0;
+    function loop(now) {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      update(dt);
+      draw();
+      rateTimer += dt;
+      if (rateTimer >= 1) {
+        rateDisplay = lastRateSample / rateTimer;
+        lastRateSample = 0;
+        rateTimer = 0;
+        saveState();
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
